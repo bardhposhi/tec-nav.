@@ -4,8 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TEC Nav</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+// diagnostics: shows any JS error in a red banner on screen
+function banner(t) {
+  var b = document.getElementById('errbar');
+  if (!b) { b = document.createElement('div'); b.id = 'errbar';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b00020;color:#fff;font:12px sans-serif;padding:6px 8px;word-break:break-word';
+    document.documentElement.appendChild(b); }
+  b.textContent = t;
+}
+window.addEventListener('error', function (e) { if (e && e.message) banner('Gabim JS: ' + e.message + ' (rreshti ' + e.lineno + ')'); });
+window.addEventListener('unhandledrejection', function (e) { banner('Gabim: ' + ((e.reason && e.reason.message) || e.reason)); });
+</script>
 <style>
   :root { --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --txt:#fff; --dim:#9aa3b2; --acc:#2d7ff9; --warn:#ff9f0a; --bad:#ff453a; --ok:#30d158; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -49,7 +59,7 @@
 
 <div id="s-list" class="screen">
   <header>
-    <h1>TEC Nav</h1>
+    <h1>TEC Nav <span style="font-size:13px;color:#9aa3b2">v2</span></h1>
     <input id="q" type="search" placeholder="Kërko linjën (p.sh. 6, Namur, Gare)" autocomplete="off">
   </header>
   <div id="chips"></div>
@@ -80,6 +90,7 @@
 </div>
 
 <script>
+window.__booted = true;
 // ==CORE_START==
 const RAD = Math.PI / 180;
 const EARTH = 6371000;
@@ -276,6 +287,10 @@ function renderList() {
   const el = $('items'); el.innerHTML = '';
   let list = DATA.filter(r => (!agencyFilter || r.agency === agencyFilter) &&
     (!q || norm(r.short).startsWith(q) || norm(r.short + ' ' + r.long).includes(q)));
+  if (q) {
+    const rk = r => { const sh = norm(r.short); return sh === q ? 0 : (sh.startsWith(q) ? 1 : 2); };
+    list = list.map(r => [rk(r), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
   if (!list.length) { el.innerHTML = '<div class="msg">Asnjë linjë nuk u gjet.</div>'; return; }
   list.slice(0, 150).forEach(r => {
     const d = document.createElement('div'); d.className = 'item';
@@ -314,6 +329,19 @@ function ensureMap() {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
   map.on('dragstart', () => { follow = false; $('bFollow').classList.remove('on'); });
 }
+function drawMap() {
+  ensureMap();
+  if (!map || !route) return;
+  map.invalidateSize();
+  if (routeLayer) routeLayer.remove();
+  routeLayer = L.layerGroup().addTo(map);
+  const poly = L.polyline(route.pts, { color: '#2d7ff9', weight: 6, opacity: .9 }).addTo(routeLayer);
+  route.stops.forEach(s => L.circleMarker([s.lat, s.lon], { radius: 5, color: '#111', weight: 1, fillColor: '#fff', fillOpacity: 1 })
+    .bindPopup(s.name).addTo(routeLayer));
+  userMarker = L.circleMarker(route.pts[0], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff3b30', fillOpacity: 1 });
+  nextMarker = L.circleMarker(route.pts[0], { radius: 10, color: '#ff9f0a', weight: 4, fillOpacity: 0 });
+  map.fitBounds(poly.getBounds(), { padding: [30, 30] });
+}
 function startNav(line, pattern) {
   stopAll();
   route = buildRoute(pattern);
@@ -324,18 +352,7 @@ function startNav(line, pattern) {
   $('stopTxt').textContent = first; $('stopSub').textContent = 'Stacioni i parë';
   setStatus('Po pres GPS…', 'warn'); $('say').textContent = '';
   show('s-nav');
-  ensureMap();
-  if (map) {
-    map.invalidateSize();
-    if (routeLayer) routeLayer.remove();
-    routeLayer = L.layerGroup().addTo(map);
-    const poly = L.polyline(route.pts, { color: '#2d7ff9', weight: 6, opacity: .9 }).addTo(routeLayer);
-    route.stops.forEach(s => L.circleMarker([s.lat, s.lon], { radius: 5, color: '#111', weight: 1, fillColor: '#fff', fillOpacity: 1 })
-      .bindPopup(s.name).addTo(routeLayer));
-    userMarker = L.circleMarker(route.pts[0], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff3b30', fillOpacity: 1 });
-    nextMarker = L.circleMarker(route.pts[0], { radius: 10, color: '#ff9f0a', weight: 4, fillOpacity: 0 });
-    map.fitBounds(poly.getBounds(), { padding: [30, 30] });
-  }
+  drawMap();
   follow = true; $('bFollow').classList.add('on');
   startGps();
 }
@@ -384,22 +401,4 @@ function cycleSim() {
   if (!route) return;
   simMode = (simMode + 1) % SIM_SPEEDS.length;
   if (simTimer) { clearInterval(simTimer); simTimer = null; }
-  if (simMode === 0) { $('bSim').textContent = '▶ Simulim'; $('bSim').classList.remove('on'); return; }
-  if (simMode === 1) { simAlong = 0; nav = new Navigator(route, speak); }
-  $('bSim').textContent = '⏹ ×' + SIM_SPEEDS[simMode]; $('bSim').classList.add('on');
-  simTimer = setInterval(() => {
-    simAlong += 12 * SIM_SPEEDS[simMode];
-    if (simAlong >= route.total) { simAlong = route.total; }
-    const p = posAt(route, simAlong);
-    onFix(p[0], p[1], 5);
-    if (simAlong >= route.total) { clearInterval(simTimer); simTimer = null; }
-  }, 1000);
-}
-
-// ---- wiring ----
-$('q').addEventListener('input', renderList);
-$('dirBack').onclick = () => show('s-list');
-$('navBack').onclick = () => { stopAll(); show(currentLine && currentLine.patterns.length > 1 ? 's-dir' : 's-list'); };
-$('bVoice').onclick = () => {
-  voiceOn = !voiceOn; $('bVoice').classList.toggle('on', voiceOn);
-  $('bVoice').textContent = voice
+  if (simMode === 0) { $('bSim').textContent = '▶ Simulim'; $('bSim').classList.remov
