@@ -23,6 +23,12 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Keep the same signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
       - name: Base project (steps taken from build3.yml)
         run: |
           awk '/- name: Create project files/{f=1;next} f&&/run: \|/{g=1;next} g&&/^      - name:/{exit} g{sub(/^          /,""); print}' .github/workflows/build3.yml > /tmp/base.sh
