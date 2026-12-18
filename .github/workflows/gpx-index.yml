@@ -1,0 +1,33 @@
+name: GPX index
+
+on:
+  push:
+    paths:
+      - 'gpx/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build gpx/index.json
+        run: |
+          mkdir -p gpx
+          python3 - << 'PY'
+          import json, os
+          files = sorted(f for f in os.listdir('gpx') if f.lower().endswith('.gpx'))
+          json.dump(files, open('gpx/index.json', 'w'))
+          print('GPX files:', files)
+          PY
+
+      - name: Commit the index
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add gpx/index.json
+          if git diff --cached --quiet; then echo "No change"; else git commit -m "Update gpx index" && git push; fi
