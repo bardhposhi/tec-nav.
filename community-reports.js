@@ -217,8 +217,9 @@
       button = document.createElement('button');
       button.id = 'communityReportButton';
       button.type = 'button';
-      button.textContent = '＋ Raporto';
-      button.style.cssText = 'position:absolute;right:10px;top:58px;z-index:1300;padding:10px 12px;border:0;border-radius:10px;background:#d32f2f;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 2px 8px #0008';
+      button.innerHTML = '<span aria-hidden="true" style="font-size:11px;line-height:1">＋</span> Signaler';
+      button.setAttribute('aria-label', 'Signaler un événement');
+      button.style.cssText = 'position:absolute;right:10px;bottom:10px;z-index:1300;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #c8d8eb;border-radius:10px;background:#e8f1ff;color:#27476b;font:500 13px system-ui,sans-serif;box-shadow:0 2px 6px #0005';
       button.addEventListener('click', openPanel);
       document.getElementById('mapwrap').appendChild(button);
       map.on('moveend', refreshReports);
