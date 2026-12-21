@@ -271,6 +271,10 @@
             }
           })
         });
+        report.id = id;
+        reports = reports.filter(function (existing) { return existing.id !== id; });
+        reports.push(report);
+        drawReports();
         message('Votre signalement a été partagé avec les autres utilisateurs.');
       } else {
         reports = localReports();
