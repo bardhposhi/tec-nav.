@@ -72,9 +72,20 @@ function tileQuery(b) {
   return '[out:json][timeout:25][bbox:' + b.map(function (x) { return x.toFixed(4); }).join(',') + '];' +
     '(way["highway"]["maxspeed"];way["highway"]["zone:maxspeed"];way["highway"]["maxspeed:type"];node["highway"="speed_camera"];);out tags geom;';
 }
+function routeFingerprint() {
+  let hash = 2166136261;
+  route.pts.forEach(function (p) {
+    const point = p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';';
+    for (let i = 0; i < point.length; i++) {
+      hash ^= point.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+  });
+  return (hash >>> 0).toString(36);
+}
 function initLimits(pattern) {
   camSaid = {};
-  const key = 'tec_lim2|' + (pattern.k || pattern.stops.length) + '|' + route.pts.length + '|' + Math.round(route.total);
+  const key = 'tec_lim3|' + routeFingerprint();
   const my = lim = { state: 'loading', ranges: [], cams: [], msg: 'limites…', key: key };
   try {
     const c = JSON.parse(localStorage.getItem(key) || 'null');
