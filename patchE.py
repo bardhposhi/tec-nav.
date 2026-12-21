@@ -51,14 +51,44 @@ edit(A + 'ux2.js', [
 UX10 = r'''// ux10.js - speed limits v3, auto-zoom, minimal panel with pop-up, GPX menu, idle pause
 // ---------- speed limits v3: simple bbox queries, clear error messages ----------
 function hostOf(i) { return OVERPASS[i].replace(/^https?:\/\//, '').split('/')[0]; }
+function parseOverpassBody(txt) {
+  const body = txt.replace(/^\uFEFF/, '').trim();
+  if (body.charAt(0) === '{') return JSON.parse(body);
+  if (body.charAt(0) !== '<') throw new Error('réponse Overpass invalide');
+  const xml = new DOMParser().parseFromString(body, 'application/xml');
+  if (xml.getElementsByTagName('parsererror').length) throw new Error('réponse XML Overpass invalide');
+  const remark = xml.getElementsByTagName('remark')[0];
+  if (remark && remark.textContent.trim()) throw new Error(remark.textContent.trim().slice(0, 100));
+  const elements = [];
+  Array.prototype.forEach.call(xml.getElementsByTagName('*'), function (el) {
+    const type = el.tagName.toLowerCase();
+    if (type !== 'node' && type !== 'way') return;
+    const item = { type: type, id: el.getAttribute('id'), tags: {} };
+    if (type === 'node') {
+      item.lat = Number(el.getAttribute('lat'));
+      item.lon = Number(el.getAttribute('lon'));
+    } else {
+      item.geometry = [];
+    }
+    Array.prototype.forEach.call(el.children, function (child) {
+      const name = child.tagName.toLowerCase();
+      if (name === 'tag') item.tags[child.getAttribute('k')] = child.getAttribute('v');
+      if (type === 'way' && name === 'nd' && child.hasAttribute('lat') && child.hasAttribute('lon')) {
+        item.geometry.push({ lat: Number(child.getAttribute('lat')), lon: Number(child.getAttribute('lon')) });
+      }
+    });
+    elements.push(item);
+  });
+  return { elements: elements };
+}
 function ovGet(q, errs, i) {
   i = i || 0;
   const c = new AbortController(), t = setTimeout(function () { c.abort(); }, 25000);
   return fetch(OVERPASS[i] + '?data=' + encodeURIComponent(q), { signal: c.signal })
     .then(function (r) { clearTimeout(t); return r.text().then(function (txt) { return { r: r, txt: txt.trim() }; }); })
     .then(function (o) {
-      if (!o.r.ok || o.txt.charAt(0) !== '{') throw new Error(hostOf(i) + ' HTTP ' + o.r.status + ' ' + o.txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 60));
-      const j = JSON.parse(o.txt);
+      if (!o.r.ok) throw new Error(hostOf(i) + ' HTTP ' + o.r.status + ' ' + o.txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 60));
+      const j = parseOverpassBody(o.txt);
       if (j.remark && /error|timed out|too many|rate/i.test(j.remark)) throw new Error(hostOf(i) + ' ' + String(j.remark).slice(0, 50));
       if (i > 0) OVERPASS.unshift(OVERPASS.splice(i, 1)[0]);
       return j;
@@ -112,7 +142,12 @@ function initLimits(pattern) {
       return pr && pr.dist <= 40 ? { along: pr.along, max: parseMax(n.tags && n.tags.maxspeed) } : null;
     }).filter(Boolean);
     const known = my.ranges.some(function (r) { return r[2] != null; });
-    if (fails) { my.state = known ? 'ok' : 'err'; my.msg = 'limites : ' + lastErr + ' · touchez pour réessayer'; return; }
+    if (fails) {
+      my.state = known ? 'ok' : 'err';
+      my.msg = 'limites indisponibles · touchez pour réessayer';
+      console.warn('Overpass speed-limit query failed:', lastErr);
+      return;
+    }
     my.state = 'ok';
     my.msg = known ? '' : 'aucune limite dans OSM ici';
     if (known) { try { localStorage.setItem(key, JSON.stringify({ r: my.ranges, c: my.cams })); } catch (e) {} }
