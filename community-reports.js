@@ -1,7 +1,7 @@
 (function () {
   const CONFIG = window.TEC_REPORTS_CONFIG || {};
   const STORAGE_KEY = 'tec_community_reports';
-  const SESSION_KEY = 'tec_reports_session';
+  const SESSION_KEY = 'tec_firebase_reports_session';
   const TYPES = {
     traffic: { label: 'Circulation dense', icon: '🚗', color: '#ff9f0a', hours: 0.5 },
     roadwork: { label: 'Travaux', icon: '🚧', color: '#ff9f0a', hours: 12 },
@@ -18,8 +18,8 @@
   let reports = [];
 
   function cloudReady() {
-    return typeof CONFIG.supabaseUrl === 'string' && CONFIG.supabaseUrl.startsWith('https://') &&
-      typeof CONFIG.supabaseAnonKey === 'string' && CONFIG.supabaseAnonKey.length > 10;
+    return typeof CONFIG.firebaseApiKey === 'string' && CONFIG.firebaseApiKey.length > 10 &&
+      typeof CONFIG.firebaseProjectId === 'string' && CONFIG.firebaseProjectId.length > 3;
   }
 
   function validReport(report) {
@@ -48,12 +48,15 @@
     const text = await response.text();
     let data;
     try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text.slice(0, 180) }; }
-    if (!response.ok) throw new Error(data.message || data.msg || data.error_description || ('HTTP ' + response.status));
+    if (!response.ok) throw new Error(
+      (data.error && data.error.message) || data.message || data.msg ||
+      data.error_description || ('HTTP ' + response.status)
+    );
     return data;
   }
 
   function saveSession(session) {
-    session.expires_at = session.expires_at || Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
+    session.expires_at = Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (e) {}
     return session;
   }
@@ -63,33 +66,71 @@
     try { session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) {}
     if (session && session.access_token && session.expires_at > Math.floor(Date.now() / 1000) + 60) return session;
 
-    const headers = { apikey: CONFIG.supabaseAnonKey, 'Content-Type': 'application/json' };
+    const url = 'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' +
+      encodeURIComponent(CONFIG.firebaseApiKey);
     if (session && session.refresh_token) {
-      const refreshed = await responseJson(await fetch(CONFIG.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST', headers: headers, body: JSON.stringify({ refresh_token: session.refresh_token })
+      const refreshed = await responseJson(await fetch(
+        'https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(CONFIG.firebaseApiKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: session.refresh_token }).toString()
       }));
-      return saveSession(refreshed);
+      return saveSession({
+        access_token: refreshed.id_token,
+        refresh_token: refreshed.refresh_token,
+        user: { id: refreshed.user_id }
+      });
     }
 
-    const created = await responseJson(await fetch(CONFIG.supabaseUrl + '/auth/v1/signup', {
-      method: 'POST', headers: headers, body: JSON.stringify({ data: {} })
+    const created = await responseJson(await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ returnSecureToken: true })
     }));
-    if (!created.access_token || !created.user || !created.user.id) {
-      throw new Error('La connexion anonyme n’est pas activée dans Supabase.');
+    if (!created.idToken || !created.localId) {
+      throw new Error('Activez la connexion anonyme dans Firebase Authentication.');
     }
-    return saveSession(created);
+    return saveSession({
+      access_token: created.idToken,
+      refresh_token: created.refreshToken,
+      user: { id: created.localId }
+    });
+  }
+
+  function firestoreUrl(path) {
+    return 'https://firestore.googleapis.com/v1/projects/' +
+      encodeURIComponent(CONFIG.firebaseProjectId) + '/databases/(default)/documents' + path;
   }
 
   async function cloudRequest(path, options) {
     const session = await getSession();
-    const response = await fetch(CONFIG.supabaseUrl + path, Object.assign({}, options, {
+    const response = await fetch(firestoreUrl(path), Object.assign({}, options, {
       headers: Object.assign({
-        apikey: CONFIG.supabaseAnonKey,
         Authorization: 'Bearer ' + session.access_token,
         'Content-Type': 'application/json'
       }, options && options.headers)
     }));
     return responseJson(response);
+  }
+
+  function firestoreValue(value) {
+    if (value.stringValue != null) return value.stringValue;
+    if (value.timestampValue != null) return value.timestampValue;
+    if (value.doubleValue != null) return Number(value.doubleValue);
+    if (value.integerValue != null) return Number(value.integerValue);
+    return null;
+  }
+
+  function reportFromDocument(document) {
+    const fields = document.fields || {};
+    const nameParts = (document.name || '').split('/');
+    return {
+      id: nameParts[nameParts.length - 1],
+      kind: firestoreValue(fields.kind || {}),
+      lat: firestoreValue(fields.lat || {}),
+      lon: firestoreValue(fields.lon || {}),
+      expires_at: firestoreValue(fields.expires_at || {})
+    };
   }
 
   function closePanel() {
@@ -154,17 +195,34 @@
     try {
       if (cloudReady()) {
         const bounds = map.getBounds();
-        const area = '(' + [
-          'lat.gte.' + bounds.getSouth().toFixed(5),
-          'lat.lte.' + bounds.getNorth().toFixed(5),
-          'lon.gte.' + bounds.getWest().toFixed(5),
-          'lon.lte.' + bounds.getEast().toFixed(5)
-        ].join(',') + ')';
-        const q = '?select=id,kind,lat,lon,expires_at&expires_at=gt.' +
-          encodeURIComponent(new Date().toISOString()) + '&and=' + encodeURIComponent(area) +
-          '&order=created_at.desc&limit=500';
-        const data = await cloudRequest('/rest/v1/road_reports' + q, { method: 'GET' });
-        reports = Array.isArray(data) ? data.filter(validReport) : [];
+        const data = await cloudRequest(':runQuery', {
+          method: 'POST',
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'road_reports' }],
+              where: {
+                fieldFilter: {
+                  field: { fieldPath: 'expires_at' },
+                  op: 'GREATER_THAN',
+                  value: { timestampValue: new Date().toISOString() }
+                }
+              },
+              orderBy: [{
+                field: { fieldPath: 'expires_at' },
+                direction: 'ASCENDING'
+              }],
+              limit: 500
+            }
+          })
+        });
+        reports = (Array.isArray(data) ? data : [])
+          .filter(function (row) { return row.document; })
+          .map(function (row) { return reportFromDocument(row.document); })
+          .filter(function (report) {
+            return validReport(report) &&
+              Number(report.lat) >= bounds.getSouth() && Number(report.lat) <= bounds.getNorth() &&
+              Number(report.lon) >= bounds.getWest() && Number(report.lon) <= bounds.getEast();
+          });
         if (status) message('Les signalements de la communauté ont été actualisés.');
       } else {
         reports = localReports();
@@ -191,17 +249,26 @@
     try {
       if (cloudReady()) {
         const session = await getSession();
-        await cloudRequest('/rest/v1/road_reports', {
+        const id = window.crypto && window.crypto.randomUUID ?
+          window.crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
+        await cloudRequest('/road_reports?documentId=' + encodeURIComponent(id), {
           method: 'POST',
-          headers: { Prefer: 'return=minimal' },
-          body: JSON.stringify(Object.assign({}, report, { user_id: session.user.id }))
+          body: JSON.stringify({
+            fields: {
+              kind: { stringValue: report.kind },
+              lat: { doubleValue: report.lat },
+              lon: { doubleValue: report.lon },
+              expires_at: { timestampValue: report.expires_at },
+              user_id: { stringValue: session.user.id }
+            }
+          })
         });
         message('Votre signalement a été partagé avec les autres utilisateurs.');
       } else {
         reports = localReports();
         reports.push(Object.assign({ id: Date.now() + '-' + Math.random().toString(36).slice(2) }, report));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
-        message('Signalement enregistré sur ce téléphone. Configurez Supabase pour le partager.', true);
+        message('Signalement enregistré sur ce téléphone. Configurez Firebase pour le partager.', true);
       }
       await refreshReports();
       closePanel();

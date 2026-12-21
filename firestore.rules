@@ -1,0 +1,33 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /road_reports/{reportId} {
+      allow read: if request.auth != null
+        && resource.data.expires_at > request.time;
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll([
+          'kind', 'lat', 'lon', 'expires_at', 'user_id'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'kind', 'lat', 'lon', 'expires_at', 'user_id'
+        ])
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.kind in [
+          'traffic', 'roadwork', 'police', 'radar', 'crash', 'hazard'
+        ]
+        && request.resource.data.lat is number
+        && request.resource.data.lat >= -90
+        && request.resource.data.lat <= 90
+        && request.resource.data.lon is number
+        && request.resource.data.lon >= -180
+        && request.resource.data.lon <= 180
+        && request.resource.data.expires_at is timestamp
+        && request.resource.data.expires_at > request.time
+        && request.resource.data.expires_at <= request.time + duration.value(25, 'h');
+
+      allow update, delete: if false;
+    }
+  }
+}
