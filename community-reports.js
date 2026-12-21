@@ -3,12 +3,12 @@
   const STORAGE_KEY = 'tec_community_reports';
   const SESSION_KEY = 'tec_reports_session';
   const TYPES = {
-    traffic: { label: 'Trafik i dendur', icon: '🚗', color: '#ff9f0a', hours: 0.5 },
-    roadwork: { label: 'Punime në rrugë', icon: '🚧', color: '#ff9f0a', hours: 12 },
-    police: { label: 'Polici / kontroll', icon: '👮', color: '#5e9cff', hours: 1 },
-    radar: { label: 'Radar i përkohshëm', icon: '📷', color: '#ff453a', hours: 1 },
-    crash: { label: 'Aksident', icon: '⚠️', color: '#ff453a', hours: 2 },
-    hazard: { label: 'Rrezik në rrugë', icon: '🛑', color: '#bf5af2', hours: 2 }
+    traffic: { label: 'Circulation dense', icon: '🚗', color: '#ff9f0a', hours: 0.5 },
+    roadwork: { label: 'Travaux', icon: '🚧', color: '#ff9f0a', hours: 12 },
+    police: { label: 'Police / contrôle routier', icon: '👮', color: '#5e9cff', hours: 1 },
+    radar: { label: 'Radar mobile', icon: '📷', color: '#ff453a', hours: 1 },
+    crash: { label: 'Accident', icon: '⚠️', color: '#ff453a', hours: 2 },
+    hazard: { label: 'Danger sur la route', icon: '🛑', color: '#bf5af2', hours: 2 }
   };
   let layer = null;
   let panel = null;
@@ -75,7 +75,7 @@
       method: 'POST', headers: headers, body: JSON.stringify({ data: {} })
     }));
     if (!created.access_token || !created.user || !created.user.id) {
-      throw new Error('Hyrja anonime nuk u aktivizua në Supabase.');
+      throw new Error('La connexion anonyme n’est pas activée dans Supabase.');
     }
     return saveSession(created);
   }
@@ -102,11 +102,11 @@
       panel.id = 'communityReportPanel';
       panel.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(15,17,21,.97);color:#fff;padding:18px;overflow:auto;font-family:system-ui,sans-serif';
       const title = document.createElement('h2');
-      title.textContent = 'Raporto në rrugë';
+      title.textContent = 'Signaler un événement';
       title.style.margin = '0 0 8px';
       panel.appendChild(title);
       const intro = document.createElement('div');
-      intro.textContent = 'Zgjidh çfarë po sheh. Raporti vendoset te pozicioni yt GPS dhe skadon automatikisht.';
+      intro.textContent = 'Choisissez ce que vous observez. Le signalement sera associé à votre position GPS et expirera automatiquement.';
       intro.style.cssText = 'color:#9aa3b2;font-size:14px;margin-bottom:12px';
       panel.appendChild(intro);
       status = document.createElement('div');
@@ -125,14 +125,14 @@
 
       const close = document.createElement('button');
       close.type = 'button';
-      close.textContent = 'Mbyll';
+      close.textContent = 'Fermer';
       close.style.cssText = 'width:100%;padding:12px;border-radius:10px;border:1px solid #2a2f3a;background:#1a1d24;color:#fff;font-size:15px';
       close.addEventListener('click', closePanel);
       panel.appendChild(close);
       document.body.appendChild(panel);
     }
     panel.style.display = 'block';
-    message(cloudReady() ? 'Raportet do të ndahen me përdoruesit e tjerë.' : 'Backend-i s’është konfiguruar: raportet ruhen vetëm në këtë telefon.', !cloudReady());
+    message(cloudReady() ? 'Les signalements seront partagés avec les autres utilisateurs.' : 'Le service de partage n’est pas configuré : les signalements resteront sur ce téléphone.', !cloudReady());
   }
 
   function drawReports() {
@@ -165,13 +165,13 @@
           '&order=created_at.desc&limit=500';
         const data = await cloudRequest('/rest/v1/road_reports' + q, { method: 'GET' });
         reports = Array.isArray(data) ? data.filter(validReport) : [];
-        if (status) message('Raportet e komunitetit u përditësuan.');
+        if (status) message('Les signalements de la communauté ont été actualisés.');
       } else {
         reports = localReports();
       }
       drawReports();
     } catch (error) {
-      if (status) message('S’u morën raportet nga serveri: ' + error.message, true);
+      if (status) message('Impossible de récupérer les signalements : ' + error.message, true);
     } finally {
       refreshBusy = false;
     }
@@ -181,7 +181,7 @@
     const position = spd && spd.last;
     if (!position || Date.now() - position.t > 60000 ||
         !Number.isFinite(position.lat) || !Number.isFinite(position.lon)) {
-      message('Po pritet pozicioni GPS. Provo përsëri pas marrjes së sinjalit.', true);
+      message('Position GPS en attente. Réessayez lorsque le signal sera disponible.', true);
       return;
     }
     const type = TYPES[kind];
@@ -196,16 +196,16 @@
           headers: { Prefer: 'return=minimal' },
           body: JSON.stringify(Object.assign({}, report, { user_id: session.user.id }))
         });
-        message('Raporti u nda me përdoruesit e tjerë.');
+        message('Votre signalement a été partagé avec les autres utilisateurs.');
       } else {
         reports = localReports();
         reports.push(Object.assign({ id: Date.now() + '-' + Math.random().toString(36).slice(2) }, report));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
-        message('Raporti u ruajt në këtë telefon. Konfiguro Supabase që ta shohin të tjerët.', true);
+        message('Signalement enregistré sur ce téléphone. Configurez Supabase pour le partager.', true);
       }
       await refreshReports();
     } catch (error) {
-      message('Raporti s’u dërgua: ' + error.message, true);
+      message('Échec de l’envoi du signalement : ' + error.message, true);
     }
   }
 
