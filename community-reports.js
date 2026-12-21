@@ -181,10 +181,18 @@
     layer.clearLayers();
     reports.filter(validReport).forEach(function (report) {
       const type = TYPES[report.kind];
-      const marker = L.circleMarker([Number(report.lat), Number(report.lon)], {
-        radius: 9, color: '#fff', weight: 2, fillColor: type.color, fillOpacity: 0.95
+      const icon = L.divIcon({
+        className: 'community-report-marker',
+        html: '<span style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:2px solid #fff;border-radius:50%;background:' + type.color + ';box-shadow:0 2px 6px #0008;font-size:19px;line-height:1">' + type.icon + '</span>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 18]
       });
-      marker.bindTooltip(type.icon + ' ' + type.label, { direction: 'top', offset: [0, -7] });
+      const marker = L.marker([Number(report.lat), Number(report.lon)], {
+        icon: icon,
+        title: type.label,
+        keyboard: true
+      });
+      marker.bindTooltip(type.icon + ' ' + type.label, { direction: 'top', offset: [0, -18] });
       marker.addTo(layer);
     });
   }
