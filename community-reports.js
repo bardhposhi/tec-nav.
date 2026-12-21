@@ -204,6 +204,7 @@
         message('Signalement enregistré sur ce téléphone. Configurez Supabase pour le partager.', true);
       }
       await refreshReports();
+      closePanel();
     } catch (error) {
       message('Échec de l’envoi du signalement : ' + error.message, true);
     }

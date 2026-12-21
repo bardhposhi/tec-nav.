@@ -15,7 +15,13 @@ function speak(t) {
   $('say').textContent = '🔊 ' + t;
   if (!voiceOn) return;
   try { if (window.Android && Android.speak) { Android.speak(t, VOICE_LANG); return; } } catch (e) {}
-  try { const u = new SpeechSynthesisUtterance(t); u.lang = VOICE_LANG; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {}
+  try {
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = VOICE_LANG;
+    u.rate = 1;
+    u.onend = function () {};
+    speechSynthesis.speak(u);
+  } catch (e) {}
 }
 
 // ---- line list ----
@@ -111,8 +117,13 @@ function onFix(lat, lon, acc) {
   const st = nav.update(lat, lon);
   if (map && userMarker) {
     if (!map.hasLayer(userMarker)) userMarker.addTo(map);
-    userMarker.setLatLng([lat, lon]);
-    if (follow) map.setView([lat, lon], Math.max(map.getZoom(), 16), { animate: false });
+    const projected = posAt(route, st.along);
+    userMarker.setLatLng(projected);
+    if (follow) {
+      const center = map.getCenter();
+      const moved = hav(center.lat, center.lng, projected[0], projected[1]);
+      if (moved > 35) map.panTo(projected, { animate: false });
+    }
   }
   if (st.man) {
     const k = manKind(st.man.delta);
@@ -133,7 +144,10 @@ function onFix(lat, lon, acc) {
 function startGps() {
   if (!navigator.geolocation) { setStatus('Ky pajisje s’ka GPS', 'bad'); return; }
   watchId = navigator.geolocation.watchPosition(
-    p => { if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },
+    p => {
+      if (p.coords.accuracy && p.coords.accuracy > 100) return;
+      if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+    },
     e => setStatus('GPS: ' + (e.message || 'gabim'), 'bad'),
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
 }

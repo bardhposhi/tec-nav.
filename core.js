@@ -59,25 +59,25 @@ function walkIdx(route, i, dir, d) {
 function findMans(route) {
   const { pts, cum } = route, n = pts.length, cand = [];
   for (let i = 1; i < n - 1; i++) {
-    const a = walkIdx(route, i, -1, 20), b = walkIdx(route, i, 1, 20);
+    const a = walkIdx(route, i, -1, 12), b = walkIdx(route, i, 1, 12);
     if (a === i || b === i) continue;
     const bin = bearing(pts[a][0], pts[a][1], pts[i][0], pts[i][1]);
     const bout = bearing(pts[i][0], pts[i][1], pts[b][0], pts[b][1]);
     const d = ((bout - bin + 540) % 360) - 180;
-    if (Math.abs(d) >= 30) cand.push({ i, d });
+    if (Math.abs(d) >= 22) cand.push({ i, d });
   }
   const mans = [];
   let k = 0;
   while (k < cand.length) {
     let e = k;
-    while (e + 1 < cand.length && cum[cand[e + 1].i] - cum[cand[e].i] <= 40) e++;
+    while (e + 1 < cand.length && cum[cand[e + 1].i] - cum[cand[e].i] <= 28) e++;
     const first = cand[k].i, last = cand[e].i;
     const a = walkIdx(route, first, -1, 30), b = walkIdx(route, last, 1, 30);
     if (a !== first && b !== last) {
       const bin = bearing(pts[a][0], pts[a][1], pts[first][0], pts[first][1]);
       const bout = bearing(pts[last][0], pts[last][1], pts[b][0], pts[b][1]);
       const d = ((bout - bin + 540) % 360) - 180;
-      if (Math.abs(d) >= 35) mans.push({ along: (cum[first] + cum[last]) / 2, delta: d });
+      if (Math.abs(d) >= 25) mans.push({ along: (cum[first] + cum[last]) / 2, delta: d });
     }
     k = e + 1;
   }

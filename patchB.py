@@ -68,7 +68,7 @@ function computeLimits(ways) {
   const runs = [];
   for (let s = 0; s <= route.total; s += 25) {
     const p = posAt(route, s), cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
-    let best = null, bd = 30;
+    let best = null, bd = 45;
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       (grid[(cx + dx) + ':' + (cy + dy)] || []).forEach(function (sg) {
         const d = projSeg([sg.a, sg.b], 0, p[0], p[1]).dist;
@@ -146,13 +146,17 @@ function onSpeed(lat, lon) {
   const now = Date.now(), sim = typeof simTimer !== 'undefined' && !!simTimer;
   let v = null;
   if (sim) v = 12 * SIM_SPEEDS[simMode] * 3.6;
-  else if (window.__gpsSpeed != null && !isNaN(window.__gpsSpeed)) v = window.__gpsSpeed * 3.6;
+  else if (window.__gpsSpeed != null && !isNaN(window.__gpsSpeed) && window.__gpsSpeed >= 0 && window.__gpsSpeed < 75) {
+    v = window.__gpsSpeed * 3.6;
+  }
   if (v == null && spd.last) {
     const dt = (now - spd.last.t) / 1000;
     if (dt > 0.3 && dt < 10) { v = hav(spd.last.lat, spd.last.lon, lat, lon) / dt * 3.6; if (v > 250) v = null; }
   }
   spd.last = { lat: lat, lon: lon, t: now };
-  if (v != null) spd.kmh = spd.kmh == null ? v : spd.kmh * 0.5 + v * 0.5;
+  if (v != null) {
+    if (spd.kmh == null || Math.abs(v - spd.kmh) < 45) spd.kmh = spd.kmh == null ? v : spd.kmh * 0.7 + v * 0.3;
+  }
   const off = nav && nav.offCount >= 3, al = nav && nav.along != null ? nav.along : null;
   const limit = lim.state !== 'loading' && al != null && !off ? limitAt(al) : null;
   document.getElementById('spdSign').textContent = lim.state === 'loading' ? '…' : (limit != null ? limit : (lim.state === 'err' ? '!' : '–'));
