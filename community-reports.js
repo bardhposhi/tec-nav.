@@ -48,10 +48,14 @@
     const text = await response.text();
     let data;
     try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text.slice(0, 180) }; }
-    if (!response.ok) throw new Error(
-      (data.error && data.error.message) || data.message || data.msg ||
-      data.error_description || ('HTTP ' + response.status)
-    );
+    if (!response.ok) {
+      const failure = new Error(
+        (data.error && data.error.message) || data.message || data.msg ||
+        data.error_description || ('HTTP ' + response.status)
+      );
+      failure.status = response.status;
+      throw failure;
+    }
     return data;
   }
 
@@ -300,7 +304,7 @@
       await refreshReports();
       closePanel();
     } catch (error) {
-      message(/permission/i.test(error.message) ?
+      message(error.status === 403 ?
         'Envoi refusé : un seul signalement par minute. Réessayez dans un instant.' :
         'Échec de l’envoi du signalement : ' + error.message, true);
     }
