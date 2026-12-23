@@ -3,16 +3,52 @@ name: Build APK v6
 on:
   push:
     branches: [ main, master ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  rules:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test community reports against the Firestore rules
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-tecnav "node tests/reports.test.js"
+
+  build:
+    needs: rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load the permanent signing key (see SIGNING.md)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tecnav.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/tecnav.jks" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "::error::Secrets KEYSTORE_BASE64 / KEYSTORE_PASSWORD are missing (see SIGNING.md). Nothing is published."
+            exit 1
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -23,23 +59,32 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Base project (steps taken from build3.yml)
-        run: |
-          awk '/- name: Create project files/{f=1;next} f&&/run: \|/{g=1;next} g&&/^      - name:/{exit} g{sub(/^          /,""); print}' .github/workflows/build3.yml > /tmp/base.sh
-          test -s /tmp/base.sh
-          bash /tmp/base.sh
+      - name: Create Android project
+        run: bash build_android.sh
 
       - name: Apply patches (patch.py, patch2.py, ...)
         run: |
-          for f in $(ls patch*.py | LC_ALL=C sort); do echo "== $f"; python3 "$f"; done
+          set -o pipefail
+          for f in $(ls patch*.py | LC_ALL=C sort); do echo "== $f"; python3 "$f" | tee -a patches.log; done
+          if grep -q 'NON TROUVE' patches.log; then
+            echo "::error::A patch no longer matches the source (see NON TROUVE above)."
+            exit 1
+          fi
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: apk-check
+          path: app/build/outputs/apk/release/app-release.apk
 
       - name: Publish APK as release "v6"
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk TEC-Nav-v6.apk
+          cp app/build/outputs/apk/release/app-release.apk TEC-Nav-v6.apk
           gh release delete v6 --yes --cleanup-tag || true
           gh release create v6 TEC-Nav-v6.apk --title "TEC Nav v6" --notes "Build ${{ github.run_number }}"

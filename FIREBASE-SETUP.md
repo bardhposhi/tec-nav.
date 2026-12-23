@@ -25,3 +25,7 @@ The Firebase web API key identifies the project; Firestore rules and anonymous
 authentication control access. Reports expire in the app after 30 minutes for
 traffic, 12 hours for roadworks, 1 hour for police/radar reports, and 2 hours
 for accidents/road hazards.
+
+Each account can send one report per minute, and reports do not store who sent
+them. **Whenever `firestore.rules` changes, publish it again (step 4).** APKs
+built before this rule change cannot send reports once it is published.

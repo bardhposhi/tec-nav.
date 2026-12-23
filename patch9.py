@@ -45,8 +45,8 @@ edit(A + 'index.html', [
 ])
 
 edit(A + 'app.js', [
-    ('p => { if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },',
-     'p => { window.__gpsSpeed = p.coords.speed; if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },'),
+    ('if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy);',
+     'window.__gpsSpeed = p.coords.speed; if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy);'),
 ])
 
 edit(A + 'ux2.js', [

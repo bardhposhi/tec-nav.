@@ -8,12 +8,13 @@ service cloud.firestore {
 
       allow create: if request.auth != null
         && request.resource.data.keys().hasAll([
-          'kind', 'lat', 'lon', 'expires_at', 'user_id'
+          'kind', 'lat', 'lon', 'expires_at'
         ])
         && request.resource.data.keys().hasOnly([
-          'kind', 'lat', 'lon', 'expires_at', 'user_id'
+          'kind', 'lat', 'lon', 'expires_at'
         ])
-        && request.resource.data.user_id == request.auth.uid
+        && getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.report_id == reportId
+        && getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.created_at == request.time
         && request.resource.data.kind in [
           'traffic', 'roadwork', 'police', 'radar', 'crash', 'hazard'
         ]
@@ -28,6 +29,18 @@ service cloud.firestore {
         && request.resource.data.expires_at <= request.time + duration.value(25, 'h');
 
       allow update, delete: if false;
+    }
+
+    // One document per account: the time of its last report (at most one per minute).
+    match /report_limits/{userId} {
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['report_id', 'created_at'])
+        && request.resource.data.created_at == request.time;
+
+      allow update: if request.auth != null && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['report_id', 'created_at'])
+        && request.resource.data.created_at == request.time
+        && request.time >= resource.data.created_at + duration.value(60, 's');
     }
   }
 }
