@@ -1,0 +1,35 @@
+# One-time setup from a phone: creates the signing key and stores it directly in the
+# repository secrets. The key is never printed, committed or uploaded. See SIGNING.md.
+name: Create signing key (once)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create the key and save it as secrets
+        env:
+          GH_TOKEN: ${{ secrets.SETUP_TOKEN }}
+          EXISTING: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$EXISTING" ]; then
+            echo "::error::A signing key already exists. It was not replaced."
+            exit 1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add the SETUP_TOKEN secret first (see SIGNING.md)."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP"
+          pass=$(openssl rand -hex 24)
+          echo "::add-mask::$pass"
+          keytool -genkeypair -keystore tecnav.jks -alias tecnav -keyalg RSA -keysize 3072 \
+            -validity 10000 -storepass "$pass" -keypass "$pass" -dname "CN=TEC Nav"
+          printf '%s' "$pass" | gh secret set KEYSTORE_PASSWORD -R "$GITHUB_REPOSITORY"
+          base64 -w0 tecnav.jks | gh secret set KEYSTORE_BASE64 -R "$GITHUB_REPOSITORY"
+          rm tecnav.jks
+          echo "::notice::Signing key saved. Now delete the SETUP_TOKEN secret and the token."

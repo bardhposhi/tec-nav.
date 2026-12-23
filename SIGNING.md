@@ -3,6 +3,20 @@
 Android only installs an update over an existing app when both are signed with
 the same key. The build reads that key from two repository secrets.
 
+## From a phone (no terminal)
+
+1. [Create a token](https://github.com/settings/personal-access-tokens/new?name=tecnav-setup&expires_in=1&secrets=write):
+   choose **Only select repositories** (this one), permission **Secrets: Read and
+   write**, then generate and copy it.
+2. Add it as the repository secret `SETUP_TOKEN`.
+3. **Actions → Create signing key (once) → Run workflow**.
+4. Delete the `SETUP_TOKEN` secret and the token.
+
+A key created this way exists only in the repository secrets and cannot be
+downloaded. If those secrets are deleted, users have to uninstall once again.
+
+## With a terminal (lets you keep a backup)
+
 1. In a GitHub Codespace (works from a phone browser) or any terminal with Java, run:
 
    ```sh
