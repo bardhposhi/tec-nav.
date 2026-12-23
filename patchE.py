@@ -25,7 +25,7 @@ edit(A + 'index.html', [
 edit(A + 'app.js', [
     ('if (moved > 35) map.panTo(projected, { animate: false });',
      'const z = window.__navZoom || Math.max(map.getZoom(), 16); '
-     'if (z !== map.getZoom() || moved > 35) map.setView(projected, z, { animate: false });'),
+     'if (z !== map.getZoom() || moved > 3) map.setView(projected, z, { animate: false });'),
 ])
 edit(A + 'rt.js', [
     ("throw new Error('HTTP ' + r.status + hint);",

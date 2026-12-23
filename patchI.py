@@ -1,0 +1,19 @@
+# patchI.py - manoeuvre banner at the top, turn arrows
+import pathlib
+import shutil
+
+ASSETS = pathlib.Path('app/src/main/assets')
+index = ASSETS / 'index.html'
+missing = 0
+
+html = index.read_text(encoding='utf-8')
+old = '<script src="community-reports.js"></script>'
+if old in html:
+    html = html.replace(old, old + '\n<script src="nav-ui.js"></script>', 1)
+    index.write_text(html.replace('>v7.3<', '>v7.4<', 1), encoding='utf-8')
+else:
+    missing += 1
+    print('!! NON TROUVE dans index.html :', old)
+
+shutil.copyfile('nav-ui.js', ASSETS / 'nav-ui.js')
+print('patchI termine, motifs manquants :', missing)
