@@ -28,6 +28,12 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Test roundabout exit numbering
+        run: node tests/roundabout.test.js
+
+      - name: Test speed limit matching
+        run: node tests/speed.test.js
+
       - name: Test community reports against the Firestore rules
         run: npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-tecnav "node tests/reports.test.js"
 
@@ -70,6 +76,15 @@ jobs:
             echo "::error::A patch no longer matches the source (see NON TROUVE above)."
             exit 1
           fi
+
+      - name: Speed limits, cameras and roundabouts from OpenStreetMap (roads.json)
+        run: |
+          pip install -q osmium==4.*
+          python3 tests/osm_data_test.py
+          for country in belgium luxembourg; do
+            curl -fsSL --retry 5 --retry-delay 30 -o "$RUNNER_TEMP/$country.osm.pbf" "https://download.geofabrik.de/europe/$country-latest.osm.pbf"
+          done
+          python3 osm_data.py app/src/main/assets/roads.json "$RUNNER_TEMP"/*.osm.pbf
 
       - name: Build release APK
         env:

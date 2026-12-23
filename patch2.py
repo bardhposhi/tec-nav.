@@ -104,7 +104,8 @@ function layoutMap() {
   if (!wrap || !m) return;
   const w = wrap.clientWidth, h = wrap.clientHeight;
   if (!w || !h) return;
-  const cx = w / 2, cy = h * 0.62;                        // the position stays in the lower part of the screen
+  // heading-up: the arrow sits at the bottom so the road ahead fills the screen
+  const cx = w / 2, cy = headUp ? h - Math.max(60, h * 0.09) : h * 0.55;
   const R = Math.ceil(Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)));
   m.style.width = (2 * R) + 'px'; m.style.height = (2 * R) + 'px';
   m.style.left = (cx - R) + 'px'; m.style.top = (cy - R) + 'px';
@@ -126,6 +127,7 @@ function setOrient(up) {
   try { localStorage.setItem('tec_orient', up ? 'head' : 'north'); } catch (e) {}
   document.getElementById('oriHead').classList.toggle('on', up);
   document.getElementById('oriNorth').classList.toggle('on', !up);
+  layoutMap();
   rotMap(up ? -rot : 0);
 }
 function openSettings() {

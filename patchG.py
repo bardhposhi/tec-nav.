@@ -68,7 +68,7 @@ function goMe() {
   const cmp = mapBtn('bCmp', '<span style="font-size:9px;line-height:9px;color:#d32f2f">▲</span><b style="font-size:14px;line-height:14px">N</b>',
     'position:absolute;left:8px;top:54px;z-index:1200;flex-direction:column', function () { setOrient(!headUp); syncCmp(); });
   const col = document.createElement('div');
-  col.style.cssText = 'position:absolute;right:8px;bottom:10px;z-index:1200;display:flex;flex-direction:column;gap:8px';
+  col.style.cssText = 'position:absolute;right:8px;bottom:58px;z-index:1200;display:flex;flex-direction:column;gap:8px';
   col.appendChild(mapBtn('b3d', '3D', '', function () { setTilt(!tilt3d); }));
   col.appendChild(mapBtn('bZin', '+', 'font-size:24px', function () { zoomBy(1); }));
   col.appendChild(mapBtn('bZout', '−', 'font-size:24px', function () { zoomBy(-1); }));
