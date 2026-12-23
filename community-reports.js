@@ -212,7 +212,8 @@
                 fieldFilter: {
                   field: { fieldPath: 'expires_at' },
                   op: 'GREATER_THAN',
-                  value: { timestampValue: new Date().toISOString() }
+                  // Rules require expires_at > request.time; the margin lets Firestore prove it.
+                  value: { timestampValue: new Date(Date.now() + 120000).toISOString() }
                 }
               },
               orderBy: [{
@@ -259,16 +260,30 @@
         const session = await getSession();
         const id = window.crypto && window.crypto.randomUUID ?
           window.crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
-        await cloudRequest('/road_reports?documentId=' + encodeURIComponent(id), {
+        // The report carries no user id. The private report_limits document, written in the
+        // same commit, lets the rules enforce one report per minute per account.
+        const root = 'projects/' + CONFIG.firebaseProjectId + '/databases/(default)/documents';
+        await cloudRequest(':commit', {
           method: 'POST',
           body: JSON.stringify({
-            fields: {
-              kind: { stringValue: report.kind },
-              lat: { doubleValue: report.lat },
-              lon: { doubleValue: report.lon },
-              expires_at: { timestampValue: report.expires_at },
-              user_id: { stringValue: session.user.id }
-            }
+            writes: [{
+              update: {
+                name: root + '/road_reports/' + id,
+                fields: {
+                  kind: { stringValue: report.kind },
+                  lat: { doubleValue: report.lat },
+                  lon: { doubleValue: report.lon },
+                  expires_at: { timestampValue: report.expires_at }
+                }
+              },
+              currentDocument: { exists: false }
+            }, {
+              update: {
+                name: root + '/report_limits/' + session.user.id,
+                fields: { report_id: { stringValue: id } }
+              },
+              updateTransforms: [{ fieldPath: 'created_at', setToServerValue: 'REQUEST_TIME' }]
+            }]
           })
         });
         report.id = id;
@@ -285,7 +300,9 @@
       await refreshReports();
       closePanel();
     } catch (error) {
-      message('Échec de l’envoi du signalement : ' + error.message, true);
+      message(/permission/i.test(error.message) ?
+        'Envoi refusé : un seul signalement par minute. Réessayez dans un instant.' :
+        'Échec de l’envoi du signalement : ' + error.message, true);
     }
   }
 
@@ -299,7 +316,7 @@
       button.type = 'button';
       button.innerHTML = '<span aria-hidden="true" style="font-size:11px;line-height:1">＋</span> Signaler';
       button.setAttribute('aria-label', 'Signaler un événement');
-      button.style.cssText = 'position:absolute;right:10px;bottom:10px;z-index:1300;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #c8d8eb;border-radius:10px;background:#e8f1ff;color:#27476b;font:500 13px system-ui,sans-serif;box-shadow:0 2px 6px #0005';
+      button.style.cssText = 'position:absolute;right:58px;bottom:10px;z-index:1300;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #c8d8eb;border-radius:10px;background:#e8f1ff;color:#27476b;font:500 13px system-ui,sans-serif;box-shadow:0 2px 6px #0005';
       button.addEventListener('click', openPanel);
       document.getElementById('mapwrap').appendChild(button);
       map.on('moveend', refreshReports);

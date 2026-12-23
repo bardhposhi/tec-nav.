@@ -23,8 +23,9 @@ edit(A + 'index.html', [
     ('<script src="ux9.js"></script>', '<script src="ux9.js"></script>\n<script src="ux10.js"></script>'),
 ])
 edit(A + 'app.js', [
-    ('if (follow) map.setView([lat, lon], Math.max(map.getZoom(), 16), { animate: false });',
-     'if (follow) map.setView([lat, lon], window.__navZoom || Math.max(map.getZoom(), 16), { animate: false });'),
+    ('if (moved > 35) map.panTo(projected, { animate: false });',
+     'const z = window.__navZoom || Math.max(map.getZoom(), 16); '
+     'if (z !== map.getZoom() || moved > 35) map.setView(projected, z, { animate: false });'),
 ])
 edit(A + 'rt.js', [
     ("throw new Error('HTTP ' + r.status + hint);",

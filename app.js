@@ -216,10 +216,10 @@ function loadData() {
 function loadLeaflet() {
   const l = document.createElement('link');
   l.rel = 'stylesheet';
-  l.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css';
+  l.href = 'leaflet.css';
   document.head.appendChild(l);
   const sc = document.createElement('script');
-  sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
+  sc.src = 'leaflet.js';
   sc.onload = () => { if (!$('s-nav').classList.contains('hidden')) drawMap(); };
   sc.onerror = () => { $('map').textContent = 'Harta s’u ngarkua (kontrollo internetin). Navigimi me zë punon pa hartë.'; $('map').style.padding = '70px 14px'; };
   document.head.appendChild(sc);

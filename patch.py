@@ -69,7 +69,7 @@ edit('app.js', [
     # arrow cursor instead of the red dot
     ("userMarker = L.circleMarker(route.pts[0], { radius: 9, color: '#fff', weight: 3, fillColor: '#ff3b30', fillOpacity: 1 });",
      "if (userMarker) userMarker.remove(); if (nextMarker) nextMarker.remove(); userMarker = makeArrow(route.pts[0]);"),
-    ("userMarker.setLatLng([lat, lon]);", "userMarker.setLatLng([lat, lon]); setHeading(lat, lon);"),
+    ("userMarker.setLatLng(projected);", "userMarker.setLatLng(projected); setHeading(lat, lon);"),
 ])
 
 edit('rt.js', [
