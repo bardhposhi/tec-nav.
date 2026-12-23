@@ -1,77 +1,102 @@
+# patchG.py - map buttons: compass (north / heading), 3D-2D tilt, zoom + / -, my location
 import pathlib
-import shutil
+missing = 0
 
-ASSETS = pathlib.Path('app/src/main/assets')
-index = ASSETS / 'index.html'
+def edit(path, pairs):
+    global missing
+    p = pathlib.Path(path)
+    s = p.read_text(encoding='utf-8')
+    for old, new in pairs:
+        if old in s:
+            s = s.replace(old, new)
+        else:
+            missing += 1
+            print('!! NON TROUVE dans', path, ':', old[:70])
+    p.write_text(s, encoding='utf-8')
 
-if not index.is_file():
-    raise SystemExit('APK assets are missing; run the base build steps first.')
+A = 'app/src/main/assets/'
 
-html = index.read_text(encoding='utf-8')
-old = '<script src="ux11.js"></script>'
-new = old + '\n<script src="reports-config.js"></script>\n<script src="community-reports.js"></script>'
-if new not in html:
-    if old not in html:
-        raise SystemExit('Could not locate ux11.js script tag in generated index.html.')
-    html = html.replace(old, new, 1)
-    html = html.replace('>v7.1<', '>v7.2<', 1)
-    index.write_text(html, encoding='utf-8')
+edit(A + 'index.html', [
+    ('>v7.1<', '>v7.2<'),
+    ('</head>', '<style>.mbtn{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#333;font:700 15px system-ui,sans-serif;'
+                'box-shadow:0 1px 4px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:0;flex:none}'
+                '.mbtn.on{background:#2d7ff9;color:#fff}</style></head>'),
+    ('<script src="ux11.js"></script>', '<script src="ux11.js"></script>\n<script src="ux12.js"></script>'),
+])
+edit(A + 'ux10.js', [
+    ('if (autoZoom && follow && !window.__devEdit && Date.now() - zoomAt > 3500) {',
+     'if (autoZoom && follow && !window.__devEdit && Date.now() - zoomAt > 3500 && Date.now() > (window.__azPause || 0)) {'),
+])
 
-app_js = ASSETS / 'app.js'
-text = app_js.read_text(encoding='utf-8')
-text = text.replace(
-    "p => { window.__gpsSpeed = p.coords.speed; if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },",
-    "p => { if (p.coords.accuracy && p.coords.accuracy > 100) return; "
-    "window.__gpsSpeed = p.coords.speed != null && p.coords.speed >= 0 && p.coords.speed < 75 ? p.coords.speed : null; "
-    "if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },"
-)
-text = text.replace(
-    "p => { if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },",
-    "p => { if (p.coords.accuracy && p.coords.accuracy > 100) return; "
-    "window.__gpsSpeed = p.coords.speed != null && p.coords.speed >= 0 && p.coords.speed < 75 ? p.coords.speed : null; "
-    "if (!simTimer) onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy); },"
-)
-text = text.replace(
-    "speechSynthesis.cancel(); speechSynthesis.speak(u);",
-    "speechSynthesis.speak(u);"
-)
-text = text.replace(
-    "userMarker.setLatLng([lat, lon]);\n    if (follow) map.setView([lat, lon], Math.max(map.getZoom(), 16), { animate: false });",
-    "const projected = posAt(route, st.along);\n    userMarker.setLatLng(projected);\n"
-    "if (follow) { const center = map.getCenter(); "
-    "const moved = hav(center.lat, center.lng, projected[0], projected[1]); "
-    "if (moved > 35) map.panTo(projected, { animate: false }); }"
-)
-text = text.replace(
-    "userMarker.setLatLng([lat, lon]);\n    if (follow) map.setView([lat, lon], window.__navZoom || Math.max(map.getZoom(), 16), { animate: false });",
-    "const projected = posAt(route, st.along);\n    userMarker.setLatLng(projected);\n"
-    "if (follow) { const center = map.getCenter(); "
-    "const moved = hav(center.lat, center.lng, projected[0], projected[1]); "
-    "if (moved > 35) map.panTo(projected, { animate: false }); }"
-)
-app_js.write_text(text, encoding='utf-8')
+UX12 = r'''// ux12.js - map buttons: compass, 3D / 2D, zoom + / -, my location
+let tilt3d = false;
+try { tilt3d = localStorage.getItem('tec_3d') === 'on'; } catch (e) {}
 
-core_js = ASSETS / 'core.js'
-text = core_js.read_text(encoding='utf-8')
-text = text.replace('walkIdx(route, i, -1, 20)', 'walkIdx(route, i, -1, 12)')
-text = text.replace('walkIdx(route, i, 1, 20)', 'walkIdx(route, i, 1, 12)')
-text = text.replace('cum[cand[e + 1].i] - cum[cand[e].i] <= 40', 'cum[cand[e + 1].i] - cum[cand[e].i] <= 28')
-text = text.replace('Math.abs(d) >= 30', 'Math.abs(d) >= 22')
-text = text.replace('Math.abs(d) >= 35', 'Math.abs(d) >= 25')
-text = text.replace(
-    "tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, \"tecnav\")",
-    "tts.speak(text, TextToSpeech.QUEUE_ADD, null, \"tecnav\")"
-)
-core_js.write_text(text, encoding='utf-8')
-
-main_activity = pathlib.Path('app/src/main/java/com/bardh/tecnav/MainActivity.java')
-if main_activity.is_file():
-    source = main_activity.read_text(encoding='utf-8')
-    source = source.replace(
-        'tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tecnav");',
-        'tts.speak(text, TextToSpeech.QUEUE_ADD, null, "tecnav");'
-    )
-    main_activity.write_text(source, encoding='utf-8')
-
-shutil.copyfile('reports-config.js', ASSETS / 'reports-config.js')
-shutil.copyfile('community-reports.js', ASSETS / 'community-reports.js')
+function mapBtn(id, html, css, fn) {
+  const b = document.createElement('button');
+  b.id = id; b.className = 'mbtn'; b.innerHTML = html;
+  if (css) b.style.cssText += ';' + css;
+  b.onclick = function (e) { e.stopPropagation(); fn(); };
+  return b;
+}
+function applyTilt() {
+  const m = document.getElementById('map');
+  if (!m) return;
+  const cur = m.style.transform.replace(/^perspective\([^)]*\)\s*rotateX\([^)]*\)\s*/, '') || 'rotate(0deg)';
+  m.style.transform = (tilt3d && !window.__devEdit ? 'perspective(900px) rotateX(55deg) ' : '') + cur;
+  const b = document.getElementById('b3d'); if (b) { b.textContent = tilt3d ? '2D' : '3D'; b.classList.toggle('on', tilt3d); }
+}
+function setTilt(on) {
+  tilt3d = on;
+  try { localStorage.setItem('tec_3d', on ? 'on' : 'off'); } catch (e) {}
+  layoutMap(); applyTilt();
+}
+function zoomBy(d) {
+  if (typeof map === 'undefined' || !map) return;
+  const z = Math.max(3, Math.min(19, map.getZoom() + d));
+  window.__navZoom = z; window.__azPause = Date.now() + 20000;
+  map.setZoom(z);
+}
+function goMe() {
+  follow = true;
+  const f = document.getElementById('bFollow'); if (f) f.classList.add('on');
+  if (typeof map !== 'undefined' && map && userMarker && map.hasLayer(userMarker)) map.setView(userMarker.getLatLng(), window.__navZoom || Math.max(map.getZoom(), 16), { animate: false });
+  window.__azPause = 0;
+}
+(function () {
+  const wrap = document.getElementById('mapwrap');
+  const cmp = mapBtn('bCmp', '<span style="font-size:9px;line-height:9px;color:#d32f2f">▲</span><b style="font-size:14px;line-height:14px">N</b>',
+    'position:absolute;left:8px;top:54px;z-index:1200;flex-direction:column', function () { setOrient(!headUp); syncCmp(); });
+  const col = document.createElement('div');
+  col.style.cssText = 'position:absolute;right:8px;bottom:10px;z-index:1200;display:flex;flex-direction:column;gap:8px';
+  col.appendChild(mapBtn('b3d', '3D', '', function () { setTilt(!tilt3d); }));
+  col.appendChild(mapBtn('bZin', '+', 'font-size:24px', function () { zoomBy(1); }));
+  col.appendChild(mapBtn('bZout', '−', 'font-size:24px', function () { zoomBy(-1); }));
+  col.appendChild(mapBtn('bLoc', '◎', 'font-size:24px', goMe));
+  wrap.appendChild(cmp); wrap.appendChild(col);
+})();
+function syncCmp() {
+  const b = document.getElementById('bCmp'); if (!b) return;
+  b.style.transform = 'rotate(' + Math.round(headUp ? -rot : 0) + 'deg)';
+  const l = document.getElementById('bLoc'); if (l) l.classList.toggle('on', !!follow);
+}
+const _rotMap12 = rotMap;
+rotMap = function (d) { _rotMap12(d); applyTilt(); syncCmp(); };
+const _layoutMap12 = layoutMap;
+layoutMap = function () {
+  _layoutMap12();
+  const m = document.getElementById('map');
+  if (!tilt3d || !m || !m.style.width || window.__devEdit) return;
+  const R = parseFloat(m.style.width) / 2 * 1.5, cx = parseFloat(m.style.left) + parseFloat(m.style.width) / 2, cy = parseFloat(m.style.top) + parseFloat(m.style.width) / 2;
+  m.style.width = (2 * R) + 'px'; m.style.height = (2 * R) + 'px'; m.style.left = (cx - R) + 'px'; m.style.top = (cy - R) + 'px';
+  if (typeof map !== 'undefined' && map) map.invalidateSize();
+};
+const _startNav12 = startNav;
+startNav = function () { _startNav12.apply(this, arguments); layoutMap(); applyTilt(); syncCmp(); };
+setInterval(syncCmp, 700);
+applyTilt();
+window.__ux12Loaded = true;
+// END ux12.js
+'''
+pathlib.Path(A + 'ux12.js').write_text(UX12, encoding='utf-8')
+print('patchG termine, motifs manquants :', missing)
