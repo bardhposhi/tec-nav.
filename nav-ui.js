@@ -26,10 +26,19 @@
     '↖': 'M16 21v-8L7 4M15 4H7v8',
     '↩': 'M17 21V9a5 5 0 0 0-10 0v8M3 13l4 4 4-4'
   };
+  function roundaboutSvg() {
+    const m = route.mans.find(x => (x.end || x.along) > (nav && nav.along || 0) - 10) || {};
+    return '<svg viewBox="0 0 24 24" width="50" height="50" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="12" cy="12" r="6"/><path d="M12 23v-5"/>' +
+      '<path d="M12 6V1M9 3.5L12 .8l3 2.7" transform="rotate(' + Math.round(m.delta || 0) + ' 12 12)"/>' +
+      '<text x="12" y="15" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff" stroke="none">' + (m.exit || '') + '</text></svg>';
+  }
   function drawTurn() {
     const ico = $('manIco'), key = ico.textContent;
+    if (ico.firstElementChild) return;
     bar.classList.toggle('off', key === '⚠');
-    if (TURNS[key]) ico.innerHTML = '<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="' + TURNS[key] + '"/></svg>';
+    if (key === '⟳') ico.innerHTML = roundaboutSvg();
+    else if (TURNS[key]) ico.innerHTML = '<svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="' + TURNS[key] + '"/></svg>';
   }
   const _startNav = startNav;
   startNav = function () { _startNav.apply(this, arguments); drawTurn(); };

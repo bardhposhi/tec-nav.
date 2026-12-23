@@ -1,4 +1,4 @@
-# patchE.py - speed limits v3 (simple bbox queries, clear errors), auto-zoom, minimal panel with pop-up, GPX menu, quota-friendly live data
+# patchE.py - auto-zoom, minimal panel with pop-up, GPX menu, quota-friendly live data
 import pathlib
 missing = 0
 
@@ -49,112 +49,7 @@ edit(A + 'ux2.js', [
     '<div style="color:#9aa3b2;margin-top:22px">Fond de carte</div>' +"""),
 ])
 
-UX10 = r'''// ux10.js - speed limits v3, auto-zoom, minimal panel with pop-up, GPX menu, idle pause
-// ---------- speed limits v3: simple bbox queries, clear error messages ----------
-function hostOf(i) { return OVERPASS[i].replace(/^https?:\/\//, '').split('/')[0]; }
-function parseOverpassBody(txt) {
-  const body = txt.replace(/^\uFEFF/, '').trim();
-  if (body.charAt(0) === '{') return JSON.parse(body);
-  if (body.charAt(0) !== '<') throw new Error('réponse Overpass invalide');
-  const xml = new DOMParser().parseFromString(body, 'application/xml');
-  if (xml.getElementsByTagName('parsererror').length) throw new Error('réponse XML Overpass invalide');
-  const remark = xml.getElementsByTagName('remark')[0];
-  if (remark && remark.textContent.trim()) throw new Error(remark.textContent.trim().slice(0, 100));
-  const elements = [];
-  Array.prototype.forEach.call(xml.getElementsByTagName('*'), function (el) {
-    const type = el.tagName.toLowerCase();
-    if (type !== 'node' && type !== 'way') return;
-    const item = { type: type, id: el.getAttribute('id'), tags: {} };
-    if (type === 'node') {
-      item.lat = Number(el.getAttribute('lat'));
-      item.lon = Number(el.getAttribute('lon'));
-    } else {
-      item.geometry = [];
-    }
-    Array.prototype.forEach.call(el.children, function (child) {
-      const name = child.tagName.toLowerCase();
-      if (name === 'tag') item.tags[child.getAttribute('k')] = child.getAttribute('v');
-      if (type === 'way' && name === 'nd' && child.hasAttribute('lat') && child.hasAttribute('lon')) {
-        item.geometry.push({ lat: Number(child.getAttribute('lat')), lon: Number(child.getAttribute('lon')) });
-      }
-    });
-    elements.push(item);
-  });
-  return { elements: elements };
-}
-function ovGet(q, errs, i) {
-  i = i || 0;
-  const c = new AbortController(), t = setTimeout(function () { c.abort(); }, 25000);
-  return fetch(OVERPASS[i] + '?data=' + encodeURIComponent(q), { signal: c.signal })
-    .then(function (r) { clearTimeout(t); return r.text().then(function (txt) { return { r: r, txt: txt.trim() }; }); })
-    .then(function (o) {
-      if (!o.r.ok) throw new Error(hostOf(i) + ' HTTP ' + o.r.status + ' ' + o.txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 60));
-      const j = parseOverpassBody(o.txt);
-      if (j.remark && /error|timed out|too many|rate/i.test(j.remark)) throw new Error(hostOf(i) + ' ' + String(j.remark).slice(0, 50));
-      if (i > 0) OVERPASS.unshift(OVERPASS.splice(i, 1)[0]);
-      return j;
-    })
-    .catch(function (e) {
-      clearTimeout(t); errs.push(String((e && e.name === 'AbortError') ? hostOf(i) + ' délai dépassé' : ((e && e.message) || e)));
-      return i + 1 < OVERPASS.length ? ovGet(q, errs, i + 1) : Promise.reject(new Error(errs.slice(-2).join(' | ')));
-    });
-}
-function tileQuery(b) {
-  return '[out:json][timeout:25][bbox:' + b.map(function (x) { return x.toFixed(4); }).join(',') + '];' +
-    '(way["highway"]["maxspeed"];way["highway"]["zone:maxspeed"];way["highway"]["maxspeed:type"];node["highway"="speed_camera"];);out tags geom;';
-}
-function routeFingerprint() {
-  let hash = 2166136261;
-  route.pts.forEach(function (p) {
-    const point = p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';';
-    for (let i = 0; i < point.length; i++) {
-      hash ^= point.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-  });
-  return (hash >>> 0).toString(36);
-}
-function initLimits(pattern) {
-  camSaid = {};
-  const key = 'tec_lim3|' + routeFingerprint();
-  const my = lim = { state: 'loading', ranges: [], cams: [], msg: 'limites…', key: key };
-  try {
-    const c = JSON.parse(localStorage.getItem(key) || 'null');
-    if (c && c.r) { my.ranges = c.r; my.cams = c.c || []; my.state = 'ok'; my.msg = ''; return; }
-  } catch (e) {}
-  const TLAT = 0.025, TLON = 0.04, seen = {}, tiles = [];
-  for (let s = 0; s <= route.total; s += 150) {
-    const p = posAt(route, s), ty = Math.floor(p[0] / TLAT), tx = Math.floor(p[1] / TLON), k = ty + ':' + tx;
-    if (!seen[k]) { seen[k] = 1; tiles.push([ty * TLAT - 0.0004, tx * TLON - 0.0006, (ty + 1) * TLAT + 0.0004, (tx + 1) * TLON + 0.0006]); }
-  }
-  const ways = {}, cams = {}, errs = []; let fails = 0, lastErr = '', done = 0;
-  tiles.slice(0, 40).reduce(function (p, b) {
-    return p.then(function () {
-      my.msg = 'limites… ' + (++done) + '/' + Math.min(tiles.length, 40);
-      return ovGet(tileQuery(b), errs).then(function (j) {
-        (j.elements || []).forEach(function (e) { if (e.type === 'node') cams[e.id] = e; else ways[e.id] = e; });
-      }).catch(function (e) { fails++; lastErr = String((e && e.message) || e); });
-    });
-  }, Promise.resolve()).then(function () {
-    if (lim !== my) return;
-    my.ranges = computeLimits(Object.keys(ways).map(function (k) { return ways[k]; }));
-    my.cams = Object.keys(cams).map(function (k) {
-      const n = cams[k], pr = project(route, n.lat, n.lon, null);
-      return pr && pr.dist <= 40 ? { along: pr.along, max: parseMax(n.tags && n.tags.maxspeed) } : null;
-    }).filter(Boolean);
-    const known = my.ranges.some(function (r) { return r[2] != null; });
-    if (fails) {
-      my.state = known ? 'ok' : 'err';
-      my.msg = 'limites indisponibles · touchez pour réessayer';
-      console.warn('Overpass speed-limit query failed:', lastErr);
-      return;
-    }
-    my.state = 'ok';
-    my.msg = known ? '' : 'aucune limite dans OSM ici';
-    if (known) { try { localStorage.setItem(key, JSON.stringify({ r: my.ranges, c: my.cams })); } catch (e) {} }
-  });
-}
-
+UX10 = r'''// ux10.js - auto-zoom, minimal panel with pop-up, GPX menu, idle pause
 // ---------- auto-zoom like Google Maps / Waze ----------
 let autoZoom = true, zoomAt = 0;
 try { autoZoom = localStorage.getItem('tec_az') !== 'off'; } catch (e) {}

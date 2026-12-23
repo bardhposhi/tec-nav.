@@ -1,4 +1,4 @@
-# patchC.py - cleaner panel (short live row, deviations moved to the settings menu), day/night map, sturdier speed-limit loading
+# patchC.py - cleaner panel (short live row, deviations moved to the settings menu), day/night map
 import pathlib
 missing = 0
 
@@ -17,10 +17,10 @@ def edit(path, pairs):
 A = 'app/src/main/assets/'
 
 edit(A + 'index.html', [
-    ('>v6.7<', '>v6.8<'),
+    ('>v6.6<', '>v6.8<'),
     ('</head>', '<style>#panel .btns + .btns{display:none} #rtRow.open #rtVeh::after{content:attr(data-d);color:#9aa3b2} '
                 '#map.night .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9)}</style></head>'),
-    ('<script src="ux7.js"></script>', '<script src="ux7.js"></script>\n<script src="ux8.js"></script>'),
+    ('<script src="speed.js"></script>', '<script src="speed.js"></script>\n<script src="ux8.js"></script>'),
 ])
 
 edit(A + 'rt.js', [
@@ -55,16 +55,6 @@ edit(A + 'ux2.js', [
     ("document.getElementById('setClose').onclick = function () { ov.style.display = 'none'; };",
      "document.getElementById('setClose').onclick = function () { ov.style.display = 'none'; };\n"
      "  document.getElementById('setDev').onclick = function () { ov.style.display = 'none'; openDevList(); };"),
-])
-
-edit(A + 'ux6.js', [
-    ("const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];",
-     "const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];"),
-])
-edit(A + 'ux7.js', [
-    ('c.abort(); }, 30000);', 'c.abort(); }, 20000);'),
-    ('return ovFetch(ovQuery(ch)).then(function (j) {',
-     "my.msg = 'limites… ' + (chunks.indexOf(ch) + 1) + '/' + chunks.length;\n      return ovFetch(ovQuery(ch)).then(function (j) {"),
 ])
 
 UX8 = r'''// ux8.js - day / night map

@@ -320,7 +320,7 @@
       button.type = 'button';
       button.innerHTML = '<span aria-hidden="true" style="font-size:11px;line-height:1">＋</span> Signaler';
       button.setAttribute('aria-label', 'Signaler un événement');
-      button.style.cssText = 'position:absolute;right:58px;bottom:10px;z-index:1300;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #c8d8eb;border-radius:10px;background:#e8f1ff;color:#27476b;font:500 13px system-ui,sans-serif;box-shadow:0 2px 6px #0005';
+      button.style.cssText = 'position:absolute;right:8px;bottom:8px;z-index:1300;display:flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid #c8d8eb;border-radius:10px;background:#e8f1ff;color:#27476b;font:500 13px system-ui,sans-serif;box-shadow:0 2px 6px #0005';
       button.addEventListener('click', openPanel);
       document.getElementById('mapwrap').appendChild(button);
       map.on('moveend', refreshReports);

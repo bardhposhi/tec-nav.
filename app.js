@@ -126,7 +126,7 @@ function onFix(lat, lon, acc) {
     }
   }
   if (st.man) {
-    const k = manKind(st.man.delta);
+    const k = manKind(st.man.delta, st.man.exit);
     $('manIco').textContent = k.ico;
     $('manTxt').textContent = k.sq;
     $('manSub').textContent = 'pas ' + fmtDist(st.distMan);

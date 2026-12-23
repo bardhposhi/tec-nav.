@@ -103,7 +103,12 @@ function buildRoute(p) {
   route.mans = findMans(route);
   return route;
 }
-function manKind(d) {
+function manKind(d, exit) {
+  if (exit !== undefined) {   // roundabout; exit 0 = number unknown
+    const n = exit === 1 ? '1re' : exit + 'e';
+    return { fr: exit ? 'au rond-point, prenez la ' + n + ' sortie' : 'entrez dans le rond-point',
+      sq: exit ? 'Rond-point : ' + n + ' sortie' : 'Rond-point', ico: '⟳' };
+  }
   const side = d > 0 ? 'droite' : 'gauche';
   const sq = d > 0 ? 'djathtas' : 'majtas';
   const a = Math.abs(d);
@@ -132,7 +137,7 @@ Navigator.prototype.update = function (lat, lon) {
   let si = r.stops.findIndex(s => s.along >= pr.along - 20);
   let distStop = null;
   if (si >= 0) distStop = Math.max(0, r.stops[si].along - pr.along);
-  let mi = r.mans.findIndex(m => m.along > pr.along - 10);
+  let mi = r.mans.findIndex(m => (m.end || m.along) > pr.along - 10);
   let distMan = null, man = null;
   if (mi >= 0) { man = r.mans[mi]; distMan = Math.max(0, man.along - pr.along); }
 
@@ -142,7 +147,7 @@ Navigator.prototype.update = function (lat, lon) {
       this.say('Prochain arrêt : ' + r.stops[si].name);
     }
     if (man) {
-      const kind = manKind(man.delta);
+      const kind = manKind(man.delta, man.exit);
       if (distMan <= 60 && !this.spoken.has('m' + mi + 'b')) {
         this.spoken.add('m' + mi + 'a'); this.spoken.add('m' + mi + 'b');
         this.say('Maintenant, ' + kind.fr);
