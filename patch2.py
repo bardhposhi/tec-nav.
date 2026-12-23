@@ -115,7 +115,8 @@ function rotMap(deg) {
   const m = document.getElementById('map');
   if (m) m.style.transform = 'rotate(' + Math.round(deg) + 'deg)';
 }
-if (window.ResizeObserver) new ResizeObserver(layoutMap).observe(document.getElementById('mapwrap'));
+// call by name: later scripts replace layoutMap (3D view needs a bigger map)
+if (window.ResizeObserver) new ResizeObserver(function () { layoutMap(); }).observe(document.getElementById('mapwrap'));
 const _setHeading = setHeading;
 setHeading = function (lat, lon) { _setHeading(lat, lon); rotMap(headUp ? -rot : 0); };
 const _startNav2 = startNav;

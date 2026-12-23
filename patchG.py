@@ -43,7 +43,7 @@ function applyTilt() {
   const m = document.getElementById('map');
   if (!m) return;
   const cur = m.style.transform.replace(/^perspective\([^)]*\)\s*rotateX\([^)]*\)\s*/, '') || 'rotate(0deg)';
-  m.style.transform = (tilt3d && !window.__devEdit ? 'perspective(900px) rotateX(55deg) ' : '') + cur;
+  m.style.transform = (tilt3d && !window.__devEdit ? 'perspective(1600px) rotateX(40deg) ' : '') + cur;
   const b = document.getElementById('b3d'); if (b) { b.textContent = tilt3d ? '2D' : '3D'; b.classList.toggle('on', tilt3d); }
 }
 function setTilt(on) {
@@ -87,7 +87,11 @@ layoutMap = function () {
   _layoutMap12();
   const m = document.getElementById('map');
   if (!tilt3d || !m || !m.style.width || window.__devEdit) return;
-  const R = parseFloat(m.style.width) / 2 * 1.5, cx = parseFloat(m.style.left) + parseFloat(m.style.width) / 2, cy = parseFloat(m.style.top) + parseFloat(m.style.width) / 2;
+  const R0 = parseFloat(m.style.width) / 2, cx = parseFloat(m.style.left) + R0, cy = parseFloat(m.style.top) + R0;
+  // how far along the tilted plane the top edge of the screen lies (perspective 1600px, 40 degrees)
+  const d = 1600, c = Math.cos(40 * Math.PI / 180), s = Math.sin(40 * Math.PI / 180);
+  const far = cy * d / (d * c - cy * s), half = cx * (d + far * s) / d;
+  const R = Math.ceil(Math.max(R0, Math.hypot(far, half))) + 20;
   m.style.width = (2 * R) + 'px'; m.style.height = (2 * R) + 'px'; m.style.left = (cx - R) + 'px'; m.style.top = (cy - R) + 'px';
   if (typeof map !== 'undefined' && map) map.invalidateSize();
 };

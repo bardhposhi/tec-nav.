@@ -82,7 +82,12 @@ jobs:
           pip install -q osmium==4.*
           python3 tests/osm_data_test.py
           for country in belgium luxembourg; do
-            curl -fsSL --retry 5 --retry-delay 30 -o "$RUNNER_TEMP/$country.osm.pbf" "https://download.geofabrik.de/europe/$country-latest.osm.pbf"
+            # second source in case Geofabrik is unreachable
+            ok=
+            for url in "https://download.geofabrik.de/europe/$country-latest.osm.pbf" "https://download.openstreetmap.fr/extracts/europe/$country-latest.osm.pbf"; do
+              if curl -fsSL --retry 3 --retry-delay 30 --retry-all-errors -o "$RUNNER_TEMP/$country.osm.pbf" "$url"; then ok=1; break; fi
+            done
+            [ -n "$ok" ]
           done
           python3 osm_data.py app/src/main/assets/roads.json "$RUNNER_TEMP"/*.osm.pbf
 

@@ -57,8 +57,9 @@ function wantZoom() {
   const v = spd.kmh == null ? 0 : spd.kmh;
   let z = v < 20 ? 18 : (v < 45 ? 17 : (v < 75 ? 16 : 15));
   if (route && route.mans && nav && nav.along != null) {
-    const m = route.mans.find(function (x) { return x.along > nav.along - 10; });
-    if (m && m.along - nav.along < 160) z = Math.min(19, z + 1);
+    // close-up for turns, roundabouts (until their exit) and junctions
+    const m = route.mans.find(function (x) { return (x.end || x.along) > nav.along - 10; });
+    if (m && m.along - nav.along < Math.max(150, v * 4)) z = Math.min(19, Math.max(18, z + 2));
   }
   return z;
 }
