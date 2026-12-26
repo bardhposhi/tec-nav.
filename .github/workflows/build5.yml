@@ -34,6 +34,9 @@ jobs:
       - name: Test speed limit matching
         run: node tests/speed.test.js
 
+      - name: Test lines near a position
+        run: node tests/home.test.js
+
       - name: Test community reports against the Firestore rules
         run: npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-tecnav "node tests/reports.test.js"
 
