@@ -9,7 +9,8 @@
     '#manBar{flex-basis:100%;margin:4px 0 2px;padding:8px 10px;gap:12px;border-radius:14px;background:#0b6b45}' +
     '#manBar.off{background:#a3261f}' +
     '#manBar #manIco{width:56px;height:56px;background:rgba(0,0,0,.22);border-radius:12px;font-size:32px}' +
-    '#manBar>div:last-child{display:flex;flex-direction:column-reverse}' +      // distance above the instruction
+    '#manBar>div:last-child{display:flex;flex-direction:column-reverse;flex:1;min-width:0}' +      // distance above the instruction
+    '#manBar #manSub,#manBar #manTxt{white-space:normal}' +
     '#manBar #manSub{font-size:23px;font-weight:700;line-height:1.2;color:#fff}' +
     '#manBar #manTxt{font-size:16px;font-weight:500;line-height:1.25;color:#fff}' +
     '#bCmp,#lateChip{top:calc(var(--topH, 54px) + 6px) !important}';

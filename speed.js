@@ -126,7 +126,27 @@ function matchLine(line, index) {
     limits.push({ at: c ? c.at : st.p, v: v || null });
     before = c;
   });
-  return { pts: pts, limits: limits };
+  return { pts: despike(pts, line), limits: limits };
+}
+
+// Joining road segments can overshoot a junction and come back: remove those little
+// back-and-forth spurs, except where the bus line itself turns back.
+function despike(pts, line) {
+  const back = (a, b, c) => Math.abs(((bearing(b[0], b[1], c[0], c[1]) - bearing(a[0], a[1], b[0], b[1]) + 540) % 360) - 180) > 110;
+  const turns = [];
+  for (let i = 1; i < line.length - 1; i++) if (back(line[i - 1], line[i], line[i + 1])) turns.push(line[i]);
+  const out = [];
+  pts.forEach(function (c) {
+    while (out.length > 1) {
+      const a = out[out.length - 2], b = out[out.length - 1];
+      if (!back(a, b, c) || Math.min(hav(a[0], a[1], b[0], b[1]), hav(b[0], b[1], c[0], c[1])) > 80 ||
+          turns.some(t => hav(t[0], t[1], b[0], b[1]) < 40)) break;
+      out.pop();
+    }
+    const last = out[out.length - 1];
+    if (!last || hav(last[0], last[1], c[0], c[1]) > 1) out.push(c);
+  });
+  return out;
 }
 
 // [[from, to, limit or null], ...] in metres along the route.

@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const core = read('core.js').replace('window.__coreLoaded = true;', '');
-const api = new Function(core + read('speed.js') + 'return { indexRoads, limitRanges, matchLine };')();
+const api = new Function(core + read('speed.js') + 'return { indexRoads, limitRanges, matchLine, despike };')();
 
 const road = (f, b, a, z) => [f, b, [a[0] * 1e5, a[1] * 1e5, (z[0] - a[0]) * 1e5, (z[1] - a[1]) * 1e5].map(Math.round)];
 const data = {
@@ -33,4 +33,8 @@ const drift = [[50, 4], [50.002, 4.00001], [50.003, 4.00018], [50.004, 4.00001],
 const matched = api.matchLine(drift, two);
 assert.deepStrictEqual([...new Set(matched.limits.map(l => l.v))], [120]);
 assert.ok(matched.pts.every(p => Math.abs(p[1] - 4) < 1e-6), 'drawn on the road');
+// a junction overshoot is removed, a place where the bus line itself turns back is kept
+const tip = [[50, 4], [50.002, 4], [50.0023, 4], [50.002, 4], [50.002, 4.002]];
+assert.strictEqual(api.despike(tip, [tip[0], tip[1], tip[4]]).length, 3);
+assert.strictEqual(api.despike(tip, tip).length, 5);
 console.log('OK speed');
