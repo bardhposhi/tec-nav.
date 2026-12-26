@@ -49,8 +49,10 @@
     let data;
     try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text.slice(0, 180) }; }
     if (!response.ok) {
+      // Firestore queries report errors as a list: [{ error: {...} }]
+      const error = (Array.isArray(data) ? data[0] || {} : data).error;
       const failure = new Error(
-        (data.error && data.error.message) || data.message || data.msg ||
+        (error && (error.message || error.status)) || data.message || data.msg ||
         data.error_description || ('HTTP ' + response.status)
       );
       failure.status = response.status;

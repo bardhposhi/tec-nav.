@@ -5,15 +5,21 @@
   const _ensureMap = ensureMap;
   ensureMap = function () {
     if (window.L) L.GridLayer.mergeOptions({ updateWhenIdle: false, keepBuffer: 4 });
-    return _ensureMap.apply(this, arguments);
+    const r = _ensureMap.apply(this, arguments);
+    // coarse tiles underneath: the far part of the 3D view is blurry instead of black while loading
+    if (map && !map.__under) {
+      map.__under = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { maxNativeZoom: 14, maxZoom: 19, zIndex: 0, keepBuffer: 2 }).addTo(map);
+    }
+    return r;
   };
   const st = document.createElement('style');
   st.textContent = '#mapwrap #map, #uarrow { transition: transform .8s linear !important; }';
   document.head.appendChild(st);
 
-  const ZOOM_MS = 900;
-  let raf = 0, a = null, aFrom = 0, aTo = 0, t0 = 0, dur = 900, lastT = 0, off = [0, 0];
-  let zFrom = 0, zTo = null, zt0 = 0, moving = false, zoomed = false;
+  let raf = 0, a = null, aFrom = 0, aTo = 0, t0 = 0, dur = 900, lastT = 0, coff = [0, 0];
+  let raw = null, g = null, gFrom = null, gTo = null;     // real GPS position, shown when off the line
+  let wantZ = null, moving = false, setView0 = null;
   let line = null, drawnAlong = -1, drawnAt = 0, place = null;
 
   // ---------- route line ----------
@@ -46,61 +52,73 @@
   // ---------- camera ----------
   function cancel() {
     if (raf) cancelAnimationFrame(raf);
-    raf = 0; zTo = null;
-    if (moving && map) { moving = false; map._moveEnd(zoomed); }
+    raf = 0; wantZ = null;
+    if (moving && map) { moving = false; map._moveEnd(false); }
   }
   function run() { if (!raf) raf = requestAnimationFrame(frame); }
+  function shown() { return g || posAt(route, a); }
   function frame() {
     raf = 0;
     if (!map || !route || a == null) return;
-    const now = performance.now(), k = Math.min(1, (now - t0) / dur);
+    const k = Math.min(1, (performance.now() - t0) / dur);
     a = aFrom + (aTo - aFrom) * k;
-    const p = posAt(route, a);
+    if (gTo) g = [gFrom[0] + (gTo[0] - gFrom[0]) * k, gFrom[1] + (gTo[1] - gFrom[1]) * k];
+    // Leaflet animates zooms itself; moving layers meanwhile would draw them twice or offset
+    if (map._animatingZoom || (map.touchZoom && map.touchZoom._zooming)) { run(); return; }
+    const p = shown();
     if (userMarker) place(p);
-
-    const busy = map._animatingZoom || (map.touchZoom && map.touchZoom._zooming);
-    let zk = 1;
-    if (follow && !busy) {
-      let z = map.getZoom(), flying = false;
-      if (zTo != null) {
-        zk = Math.min(1, (now - zt0) / ZOOM_MS);
-        z = zk < 1 ? zFrom + (zTo - zFrom) * zk * zk * (3 - 2 * zk) : zTo;
-        flying = zk < 1;                  // the last step reloads the tiles at the new level
-        if (!flying) zTo = null;
-        zoomed = true;
+    paintLine(a, k === 1);
+    if (follow) {
+      if (wantZ != null && wantZ !== map.getZoom()) {
+        if (moving) { moving = false; map._moveEnd(false); }
+        const z = wantZ;
+        wantZ = null; coff = [0, 0];
+        setView0.call(map, L.latLng(p[0], p[1]), z, { animate: true });
+        run();
+        return;
       }
-      if (!moving) { moving = true; map._moveStart(zoomed, false); }
-      const c = L.latLng(p[0] + off[0] * (1 - k), p[1] + off[1] * (1 - k));
-      if (z !== map.getZoom()) map._move(c, z, flying ? { flyTo: true } : undefined);
-      else {                              // same level: pan, so markers and lines stay attached
-        const d = map.latLngToContainerPoint(c).subtract(map.getSize().divideBy(2)).round();
-        if (d.x || d.y) { map._rawPanBy(d); map.fire('move'); }
+      wantZ = null;
+      const c = L.latLng(p[0] + coff[0] * (1 - k), p[1] + coff[1] * (1 - k));
+      // pan without resetting the layers, so markers and lines stay attached
+      const d = map.latLngToContainerPoint(c).subtract(map.getSize().divideBy(2)).round();
+      if (d.x || d.y) {
+        if (!moving) { moving = true; map._moveStart(false, false); }
+        map._rawPanBy(d); map.fire('move');
       }
     }
-    if (zTo == null) paintLine(a);
-    if (k < 1 || (follow && zTo != null)) { run(); return; }
-    if (moving) { moving = false; map._moveEnd(zoomed); zoomed = false; }
-    paintLine(a, true);
+    if (k < 1) { run(); return; }
+    if (moving) { moving = false; map._moveEnd(false); }
   }
   function glideTo(along) {
-    const now = performance.now(), jump = a == null || Math.abs(along - a) > 300;
+    const now = performance.now();
+    const off = !!(nav && nav.offCount >= 3 && raw);
+    let jump = a == null || Math.abs(along - a) > 300;
     dur = Math.max(300, Math.min(1500, now - lastT));
     lastT = now;
-    aFrom = jump ? along : a; aTo = along; a = aFrom; t0 = now;
-    const p = posAt(route, aFrom), c = map.getCenter();
-    off = jump || !follow || hav(c.lat, c.lng, p[0], p[1]) > 500 ? [0, 0] : [c.lat - p[0], c.lng - p[1]];
-    if (jump) { place(p); paintLine(along, true); }
+    if (off) {
+      const from = a == null ? raw : shown();
+      jump = a == null || hav(from[0], from[1], raw[0], raw[1]) > 300;
+      gFrom = jump ? raw : from; gTo = raw; g = gFrom;
+      a = aFrom = aTo = along;
+    } else {
+      if (g) { jump = true; g = gFrom = gTo = null; }
+      aFrom = jump ? along : a; aTo = along; a = aFrom;
+    }
+    t0 = now;
+    const p = shown(), c = map.getCenter();
+    coff = !follow || hav(c.lat, c.lng, p[0], p[1]) > 500 ? [0, 0] : [c.lat - p[0], c.lng - p[1]];
+    if (jump && !map._animatingZoom) { place(p); paintLine(along, true); }
     run();
   }
 
   function hookMap() {
     if (map.__smooth) return;
     map.__smooth = true;
-    const setView = map.setView;
+    const setView = setView0 = map.setView;
     map.setView = function (center, z, o) {
       // the app recentres with animate:false at every GPS fix: turn that into a glide
       if (o && o.animate === false && follow && a != null && Math.abs(z - this.getZoom()) <= 2.5) {
-        if (z !== zTo && z !== this.getZoom()) { zFrom = this.getZoom(); zTo = z; zt0 = performance.now(); }
+        wantZ = z;
         run();
         return this;
       }
@@ -111,7 +129,7 @@
 
   const _drawMap = drawMap;
   drawMap = function () {
-    cancel(); a = null; line = null;
+    cancel(); a = null; line = null; raw = g = gFrom = gTo = null;
     _drawMap.apply(this, arguments);
     if (!map || !route || !userMarker) return;
     hookMap();
@@ -123,6 +141,8 @@
       return marker;
     };
   };
+  const _onFix = onFix;
+  onFix = function (lat, lon) { raw = [lat, lon]; return _onFix.apply(this, arguments); };
   const _stopAll = stopAll;
   stopAll = function () { cancel(); _stopAll.apply(this, arguments); };
 
