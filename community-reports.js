@@ -333,6 +333,8 @@
     if (!refreshTimer) refreshTimer = setInterval(refreshReports, 60000);
   }
 
+  window.openReports = openPanel;
+
   const originalStartNav = window.startNav;
   window.startNav = function () {
     originalStartNav.apply(this, arguments);
